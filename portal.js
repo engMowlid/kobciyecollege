@@ -2595,11 +2595,15 @@ document.getElementById('saveLifeBtn').addEventListener('click', function(){
 
   if (type === 'video' && lifeVideoPendingFile) {
     showToast('Uploading video… this can take a minute');
-    var path = 'life/' + Date.now() + '-' + lifeVideoPendingFile.name.replace(/[^a-zA-Z0-9._-]/g,'_');
-    db.storage.from('site-media').upload(path, lifeVideoPendingFile, { upsert: true }).then(function(res){
-      if (res.error) { btn.disabled = false; showToast('Video upload failed: ' + res.error.message + ' — make sure the "site-media" storage bucket is set up.'); return; }
-      var pub = db.storage.from('site-media').getPublicUrl(path);
-      finishSave(pub.data.publicUrl);
+    var file = lifeVideoPendingFile;
+    var failed = function(msg){ btn.disabled = false; showToast('Video upload failed: ' + msg); };
+    adminCall({ table:'site_life_media', action:'upload-url', payload:{ name:file.name }, order:[] }).then(function(link){
+      if (link.error || !link.data) { failed(link.error ? link.error.message : 'no upload link'); return; }
+      var path = link.data.path;
+      db.storage.from('site-media').uploadToSignedUrl(path, link.data.token, file).then(function(res){
+        if (res.error) { failed(res.error.message); return; }
+        finishSave(db.storage.from('site-media').getPublicUrl(path).data.publicUrl);
+      });
     });
   } else {
     finishSave(type === 'video' ? typedUrl : null);
